@@ -1,168 +1,168 @@
-"use client";
+'use client';
 
-import { useState, useCallback } from "react";
-import ReceiptUploader from "@/components/ReceiptUploader";
-import ReceiptResult from "@/components/ReceiptResult";
-import type { ReceiptData } from "@/types/receipt";
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import Header from '@/components/Header';
+import ReportCard from '@/components/ReportCard';
+import { Employee } from '@/types/employee';
+import { Report } from '@/types/report';
 
-export default function Home() {
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+export default function Dashboard() {
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const handleImageSelect = useCallback(
-    async (imageBase64: string, mediaType: string, preview: string) => {
-      setPreviewUrl(preview);
-      setError(null);
-      setReceiptData(null);
-      setIsAnalyzing(true);
+  useEffect(() => {
+    Promise.all([
+      fetch('/api/employees').then((r) => r.json()),
+      fetch('/api/reports').then((r) => r.json()),
+    ]).then(([empRes, repRes]) => {
+      setEmployees(empRes.data ?? []);
+      setReports(repRes.data ?? []);
+      setLoading(false);
+    });
+  }, []);
 
-      try {
-        const response = await fetch("/api/analyze-receipt", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ imageBase64, mediaType }),
-        });
-
-        const result = await response.json();
-
-        if (!response.ok || !result.success) {
-          throw new Error(result.error || "분석에 실패했습니다.");
-        }
-
-        setReceiptData(result.data);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "오류가 발생했습니다.");
-      } finally {
-        setIsAnalyzing(false);
-      }
-    },
-    []
-  );
-
-  const handleReset = () => {
-    setReceiptData(null);
-    setError(null);
-    setPreviewUrl(null);
-    setIsAnalyzing(false);
+  const handleDeleteReport = async (id: string) => {
+    await fetch(`/api/reports?id=${id}`, { method: 'DELETE' });
+    setReports((prev) => prev.filter((r) => r.id !== id));
   };
 
+  const completedReports = reports.filter((r) => r.status === 'completed').length;
+  const recentReports = reports.slice(0, 6);
+
   return (
-    <main className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="max-w-2xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-600 rounded-2xl mb-4 shadow-lg">
-            <svg
-              className="w-9 h-9 text-white"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-              />
-            </svg>
+    <>
+      <Header
+        title="대시보드"
+        subtitle="직원 AI 리서치 보고 현황을 확인하세요"
+      />
+      <div className="app-content">
+        {loading ? (
+          <div className="empty-state">
+            <div
+              className="spinner"
+              style={{
+                borderTopColor: 'var(--primary)',
+                borderColor: 'var(--gray-200)',
+                width: 32,
+                height: 32,
+              }}
+            />
+            <p style={{ marginTop: 16, color: 'var(--gray-500)' }}>로딩 중...</p>
           </div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            영수증 스캐너
-          </h1>
-          <p className="text-gray-600">
-            영수증을 촬영하거나 업로드하면 AI가 자동으로 내용을 분석합니다
-          </p>
-        </div>
-
-        {/* Upload Area */}
-        {!receiptData && !isAnalyzing && !error && (
-          <ReceiptUploader onImageSelect={handleImageSelect} />
-        )}
-
-        {/* Analyzing State */}
-        {isAnalyzing && (
-          <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-            {previewUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={previewUrl}
-                alt="영수증 미리보기"
-                className="w-full max-h-64 object-contain rounded-xl mb-6 border border-gray-100"
-              />
-            )}
-            <div className="flex flex-col items-center gap-3">
-              <div className="relative w-14 h-14">
-                <div className="w-14 h-14 border-4 border-indigo-200 rounded-full" />
-                <div className="w-14 h-14 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin absolute inset-0" />
+        ) : (
+          <>
+            {/* Stats */}
+            <div className="grid-3">
+              <div className="stat-card">
+                <p className="stat-label">👥 등록 직원</p>
+                <p className="stat-value">{employees.length}</p>
+                <p className="stat-sub">활성: {employees.filter((e) => e.isActive).length}명</p>
               </div>
-              <p className="text-gray-700 font-medium">AI가 영수증을 분석 중...</p>
-              <p className="text-sm text-gray-400">
-                업체명, 날짜, 금액 등을 추출하고 있습니다
-              </p>
+              <div className="stat-card">
+                <p className="stat-label">📋 전체 보고서</p>
+                <p className="stat-value">{reports.length}</p>
+                <p className="stat-sub">완료: {completedReports}개</p>
+              </div>
+              <div className="stat-card">
+                <p className="stat-label">🔑 등록 키워드</p>
+                <p className="stat-value">
+                  {employees.reduce((sum, e) => sum + e.keywords.length, 0)}
+                </p>
+                <p className="stat-sub">
+                  평균{' '}
+                  {employees.length > 0
+                    ? (
+                        employees.reduce((sum, e) => sum + e.keywords.length, 0) /
+                        employees.length
+                      ).toFixed(1)
+                    : 0}
+                  개/직원
+                </p>
+              </div>
             </div>
-          </div>
-        )}
 
-        {/* Error State */}
-        {error && (
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <div className="flex items-start gap-3 p-4 bg-red-50 rounded-xl border border-red-100">
-              <svg
-                className="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0"
-                fill="currentColor"
-                viewBox="0 0 20 20"
+            {/* Quick Actions */}
+            <div
+              style={{
+                margin: '24px 0 16px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--gray-900)' }}>
+                빠른 실행
+              </h2>
+            </div>
+            <div className="grid-2" style={{ marginBottom: 24 }}>
+              <Link
+                href="/employees/new"
+                className="card"
+                style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}
               >
-                <path
-                  fillRule="evenodd"
-                  d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              <div>
-                <p className="font-medium text-red-800">분석 실패</p>
-                <p className="text-sm text-red-600 mt-1">{error}</p>
-              </div>
+                <span style={{ fontSize: 32 }}>➕</span>
+                <div>
+                  <p style={{ fontWeight: 600, color: 'var(--gray-900)' }}>직원 등록</p>
+                  <p style={{ fontSize: 13, color: 'var(--gray-500)', marginTop: 2 }}>
+                    새 직원과 키워드를 등록합니다
+                  </p>
+                </div>
+              </Link>
+              <Link
+                href="/employees"
+                className="card"
+                style={{ padding: 20, display: 'flex', alignItems: 'center', gap: 16 }}
+              >
+                <span style={{ fontSize: 32 }}>🚀</span>
+                <div>
+                  <p style={{ fontWeight: 600, color: 'var(--gray-900)' }}>보고서 생성</p>
+                  <p style={{ fontSize: 13, color: 'var(--gray-500)', marginTop: 2 }}>
+                    직원 목록에서 보고서를 생성합니다
+                  </p>
+                </div>
+              </Link>
             </div>
-            <button
-              onClick={handleReset}
-              className="mt-4 w-full py-3 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 transition-colors cursor-pointer"
-            >
-              다시 시도
-            </button>
-          </div>
-        )}
 
-        {/* Result */}
-        {receiptData && (
-          <ReceiptResult
-            data={receiptData}
-            previewUrl={previewUrl}
-            onReset={handleReset}
-          />
-        )}
-
-        {/* Privacy notice */}
-        {!receiptData && !isAnalyzing && !error && (
-          <div className="mt-6 flex items-center gap-2 justify-center text-sm text-gray-400">
-            <svg
-              className="w-4 h-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
+            {/* Recent Reports */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 16,
+              }}
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-              />
-            </svg>
-            이미지는 분석 후 저장되지 않습니다
-          </div>
+              <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--gray-900)' }}>
+                최근 보고서
+              </h2>
+              <Link href="/reports" className="btn btn-secondary btn-sm">
+                전체 보기
+              </Link>
+            </div>
+
+            {recentReports.length === 0 ? (
+              <div className="card">
+                <div className="empty-state">
+                  <span className="empty-icon">📭</span>
+                  <p className="empty-title">아직 보고서가 없습니다</p>
+                  <p className="empty-desc">직원을 등록하고 첫 번째 보고서를 생성해보세요</p>
+                  <Link href="/employees/new" className="btn btn-primary">
+                    직원 등록하기
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="grid-2">
+                {recentReports.map((report) => (
+                  <ReportCard key={report.id} report={report} onDelete={handleDeleteReport} />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
-    </main>
+    </>
   );
 }
